@@ -1,13 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-character="LUNA" data-accent="NEON_BLUE">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#050d1d" />
+  <meta name="theme-color" content="#030916" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>ORVIX — AI Agent Assistant</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <canvas id="bgCanvas" aria-hidden="true"></canvas>
+  <div class="aurora" aria-hidden="true"></div>
+  <div class="starfield" aria-hidden="true"></div>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#" aria-label="ORVIX Home">
@@ -17,17 +23,23 @@
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-item active" data-tab="home">⌂ <span>Home</span></button>
         <button class="nav-item" data-tab="tools">▦ <span>Tools</span></button>
+        <button class="nav-item" data-tab="tasks">▤ <span>Tasks</span></button>
+        <button class="nav-item" data-tab="core">◎ <span>AI Core</span></button>
+        <button class="nav-item" data-tab="voice">🎙 <span>Voice</span></button>
+        <button class="nav-item" data-tab="memory">◈ <span>Memory</span></button>
+        <button class="nav-item" data-tab="models">♧ <span>Models</span></button>
+        <button class="nav-item" data-tab="performance">▥ <span>Performance</span></button>
         <button class="nav-item" data-tab="settings">⚙ <span>Settings</span></button>
         <button class="nav-item" data-tab="about">ⓘ <span>About</span></button>
       </nav>
       <div class="top-status"><span class="online-dot"></span><span id="connectionLabel">Not connected</span></div>
       <div class="clock"><strong id="clockTime">--:--:--</strong><small id="clockDate">Loading date…</small></div>
-      <button class="icon-button" id="notificationsButton" aria-label="Notifications">♧</button>
+      <button class="icon-button" id="notificationsButton" aria-label="Notifications">♧<span class="notification-badge hidden" id="notificationBadge">0</span></button>
       <button class="avatar-button" id="profileButton" aria-label="Profile">●</button>
     </header>
 
-    <section class="notifications-panel hidden" id="notificationsPanel" aria-label="Notifications panel">
-      <div class="notifications-heading"><b>Notifications</b><button class="text-button" id="notificationsClose">Close</button></div>
+    <section class="notifications-panel hidden" id="notificationsPanel" aria-label="Notification Center">
+      <div class="notifications-heading"><b>Notification Center</b><span class="notifications-actions"><button class="text-button" id="notificationsMarkRead">Mark all read</button><button class="text-button" id="notificationsClear">Clear</button><button class="text-button" id="notificationsClose">Close</button></span></div>
       <div class="notifications-list" id="notificationsList"><p class="notifications-empty">No notifications yet.</p></div>
     </section>
 
@@ -41,14 +53,26 @@
             <div class="meter"><div class="ring ring-blue" data-stat="storage" style="--value:0"><span>—</span></div><small>STORAGE</small></div>
           </div>
           <div class="windows-info"><div class="windows-logo">▦</div><div><b>Windows Info</b><small id="osInfo">—</small></div><span class="uptime">◷ <small>Uptime<br><b id="uptimeValue">—</b></small></span></div>
+          <div class="system-details" id="systemDetails">
+            <div class="detail-row"><span>Network</span><b><span id="networkDown">N/A</span> ↓ · <span id="networkUp">N/A</span> ↑</b></div>
+            <div class="detail-row"><span>Disk activity</span><b>R <span id="diskRead">N/A</span> · W <span id="diskWrite">N/A</span></b></div>
+            <div class="detail-row"><span>Battery</span><b id="batteryValue">N/A</b></div>
+            <div class="detail-row"><span>GPU</span><b id="gpuValue">N/A</b></div>
+            <div class="detail-row"><span>Temperature</span><b id="temperatureValue">N/A</b></div>
+            <div class="detail-row"><span>ORVIX App</span><b id="ownProcessValue">N/A</b></div>
+          </div>
+          <div class="drive-block">
+            <div class="drive-heading">Drives</div>
+            <div class="drive-list" id="driveList"><p class="drive-empty">N/A</p></div>
+          </div>
         </section>
 
         <section class="panel character-panel">
           <div class="panel-heading"><h2>♟ Choose Your Character</h2><span class="muted">3 PROFILES</span></div>
           <div class="character-grid">
-            <button class="character selected" data-character="LUNA"><span class="character-art luna">L</span><b>LUNA</b><small>Calm strategy companion</small><i></i></button>
-            <button class="character" data-character="RUBY"><span class="character-art ruby">R</span><b>RUBY</b><small>Confident action companion</small><i></i></button>
-            <button class="character" data-character="MAYA"><span class="character-art maya">M</span><b>MAYA</b><small>Warm creative companion</small><i></i></button>
+            <button class="character selected" data-character="LUNA"><span class="character-art luna"><span class="art-letter">L</span></span><b>LUNA</b><small>Calm strategy companion</small><i></i></button>
+            <button class="character" data-character="RUBY"><span class="character-art ruby"><span class="art-letter">R</span></span><b>RUBY</b><small>Confident action companion</small><i></i></button>
+            <button class="character" data-character="MAYA"><span class="character-art maya"><span class="art-letter">M</span></span><b>MAYA</b><small>Warm creative companion</small><i></i></button>
           </div>
         </section>
 
@@ -56,34 +80,51 @@
           <div class="panel-heading"><h2>♩ Voice Control</h2><label class="switch"><input type="checkbox" id="voiceToggle" checked><span></span></label></div>
           <div class="voice-wave" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
           <div class="wake-row">Wake Word: <button id="wakeWordButton">Hey ORVIX</button></div>
+          <div class="stop-row"><button id="stopSpeakingButton" class="stop-speaking-button">⏹ Stop Speaking</button></div>
         </section>
       </aside>
 
       <section class="center-column">
         <section class="hero panel">
           <div class="hero-grid"></div>
+          <div class="hero-floor" aria-hidden="true"></div>
           <div class="hero-kicker"><span></span> YOUR SMART AI COMPANION <span></span></div>
           <div class="reactor-wrap" id="coreWrap" data-state="idle">
-            <div class="reactor outer"></div><div class="reactor middle"></div><div class="reactor inner"></div>
+            <div class="reactor halo"></div><div class="reactor ripple"></div><div class="reactor ripple r2"></div>
+            <div class="reactor outer"></div><div class="reactor ticks"></div><div class="reactor segments"></div><div class="reactor middle"></div><div class="reactor sweep"></div><div class="reactor inner"></div>
+            <div class="reactor ringfast"><i class="sat s1"></i><i class="sat s2"></i></div>
+            <div class="reactor orbit"><i></i></div>
+            <div class="reactor orbit2"><i></i></div>
+            <div class="reactor comet-ring" aria-hidden="true"></div>
+            <div class="reactor comet-ring counter" aria-hidden="true"></div>
+            <canvas class="reactor-particles" id="reactorParticles" width="320" height="320" aria-hidden="true"></canvas>
             <div class="core-logo">▲</div>
           </div>
           <h1>ORVIX</h1>
           <p class="hero-subtitle">AI AGENT ASSISTANT</p>
-          <div class="hero-caption"><span>Speak</span><i>•</i><span>Command</span><i>•</i><span>Get Results</span></div>
+          <div class="hero-caption"><button class="hero-action" id="heroSpeakButton" type="button">Speak</button><i>•</i><button class="hero-action" id="heroCommandButton" type="button">Command</button><i>•</i><button class="hero-action" id="heroResultsButton" type="button">Get Results</button></div>
+          <div class="hero-status" id="coreStatus" data-state="idle"><span class="pulse-dot"></span><span id="coreStatusLabel">READY TO ASSIST</span></div>
           <div class="hero-bottom"><span class="pulse-dot"></span> <span id="coreModeLabel">—</span> <span class="separator">/</span> <span id="activeCharacter">—</span> ONLINE</div>
         </section>
 
+        <section class="panel diagnostics-panel">
+          <div class="panel-heading"><h2><span class="heading-icon">▤</span> Diagnostics</h2><span class="muted">CONTROL CENTER</span></div>
+          <div class="diagnostics-list" id="diagnosticsList"></div>
+          <p class="diagnostics-empty" id="diagnosticsEmpty">No diagnostics available</p>
+          <div class="diagnostics-log hidden" id="diagnosticsLogWrap">
+            <div class="diagnostics-log-heading">Execution Log</div>
+            <div class="diagnostics-log" id="diagnosticsLog"></div>
+          </div>
+        </section>
+
         <section class="panel chat-panel">
-          <div class="chat-heading"><div><span class="heading-icon">◉</span><b>AI AGENT · TASK EXECUTION</b></div><span class="ready"><i></i> READY</span></div>
+          <div class="chat-heading"><div><span class="heading-icon">◉</span><b>AI AGENT · TASK EXECUTION</b></div><button class="text-button" id="clearChatButton" title="Clear the conversation view (task history is kept)">Clear</button><span class="ready" id="chatStatePill"><i></i> <span id="chatStateLabel">READY</span></span></div>
           <div class="chat-log" id="chatLog" aria-live="polite">
             <div class="message assistant-message"><b>ORVIX</b><p>আসসালামু আলাইকুম! আমি ORVIX, আপনার AI Desktop Assistant। বাংলা বা English-এ কমান্ড দিন। আমি আপনার কাজ সহজ করতে প্রস্তুত।</p><small>আপনি বলতে পারেন: “Open Chrome”, “Notepad kholo”, “YouTube kholo”</small></div>
             <div class="system-note"><span>ⓘ SYSTEM</span><p>Live উত্তর ও telemetry ORVIX desktop bridge থেকে আসে। Bridge ছাড়া পেজটি standalone খুললে not-connected demo state দেখায় — কোনো ভুয়া data দেখানো হয় না।</p></div>
           </div>
-          <div class="chat-composer">
-            <button class="mic-button" id="micButton" title="Start voice input">🎙</button>
-            <input id="commandInput" type="text" placeholder="Ask ORVIX anything or type a command…" autocomplete="off" />
-            <button class="send-button" id="sendButton">➤ <span>Send</span></button>
-          </div>
+          <div class="typing-indicator hidden" id="typingIndicator" aria-hidden="true"><span></span><span></span><span></span><em>ORVIX is working…</em></div>
+          <p class="chat-composer-note">The command bar at the bottom of the window is always available — send a command from any view.</p>
         </section>
       </section>
 
@@ -96,8 +137,25 @@
             <button class="quick-action" data-action="notepad"><span class="app-icon notepad">▤</span><b>Notepad</b></button>
             <button class="quick-action" data-action="calculator"><span class="app-icon calculator">▦</span><b>Calculator</b></button>
             <button class="quick-action" data-action="files"><span class="app-icon folder">▰</span><b>File Explorer</b></button>
-            <button class="quick-action" data-action="power"><span class="app-icon power">⏻</span><b>Power Menu</b></button>
+            <button class="quick-action" data-action="downloads"><span class="app-icon folder">⬇</span><b>Downloads</b></button>
+            <button class="quick-action" data-action="settings"><span class="app-icon settings">⚙</span><b>Windows Settings</b></button>
+            <button class="quick-action" data-action="task_manager"><span class="app-icon task-manager">▥</span><b>Task Manager</b></button>
+            <button class="quick-action" data-action="system_info"><span class="app-icon system-info">ⓘ</span><b>System Information</b></button>
+            <button class="quick-action" data-action="power"><span class="app-icon power">⏻</span><b>Power Options</b></button>
           </div>
+        </section>
+
+        <section class="panel home-tasks-panel">
+          <div class="panel-heading"><h2><span class="heading-icon">▥</span> Active Tasks</h2><span class="muted">LIVE</span></div>
+          <div class="current-operation"><span>Current Operation</span><b id="currentOperation">Idle — no task running</b></div>
+          <div class="home-tasks-list" id="homeTasksList"></div>
+          <p class="home-tasks-empty" id="homeTasksEmpty">No active tasks</p>
+        </section>
+
+        <section class="panel activity-panel">
+          <div class="panel-heading"><h2><span class="heading-icon">◷</span> Recent Activity</h2><span class="muted">LATEST</span></div>
+          <div class="activity-list" id="activityList"></div>
+          <p class="activity-empty" id="activityEmpty">No recent activity</p>
         </section>
 
         <section class="panel model-panel">
@@ -113,16 +171,169 @@
 
         <section class="panel performance-panel">
           <div class="panel-heading"><h2>▥ Live Performance</h2><span class="muted">LIVE</span></div>
-          <div class="performance-chart" id="performanceChart" aria-label="Decorative live performance graph"></div>
-          <div class="performance-labels"><span id="perfCaption">CPU — · RAM —</span></div>
+          <div class="performance-chart" id="performanceChart" aria-label="Live performance graph — CPU and RAM samples"></div>
+          <div class="performance-labels"><span class="perf-legend"><i class="perf-dot cpu"></i>CPU</span><span id="perfCaption">CPU — · RAM —</span><span class="perf-legend"><i class="perf-dot ram"></i>RAM</span></div>
+        </section>
+
+        <section class="panel emergency-panel">
+          <div class="panel-heading"><h2><span class="heading-icon emergency-icon">⛔</span> Emergency</h2><span class="muted">STOP / CONTROL</span></div>
+          <p class="emergency-note">Emergency Stop halts the current task, stops speech, disarms queued commands so they do not auto-run, and cancels a running Brain queue task. A started external action cannot be undone automatically — an already-running network request or desktop action may need to finish first.</p>
+          <button class="emergency-stop-button" id="emergencyStopButton">■ EMERGENCY STOP</button>
+          <div class="emergency-confirm hidden" id="emergencyConfirm">
+            <p>Stop everything now? The current task will be cancelled and queued commands will not auto-run.</p>
+            <div class="emergency-confirm-actions">
+              <button class="emergency-confirm-button" id="emergencyStopConfirm">Yes, stop all</button>
+              <button class="emergency-cancel-button" id="emergencyStopCancel">Cancel</button>
+            </div>
+          </div>
+          <div class="take-control-row">
+            <div class="take-control-copy"><b>Take Control</b><small>Every delegated desktop step asks for your approval before it runs.</small></div>
+            <label class="switch"><input type="checkbox" id="takeControlToggle"><span></span></label>
+          </div>
+          <p class="take-control-state" id="takeControlState">Take Control: —</p>
         </section>
       </aside>
     </main>
+
+    <section class="secondary-view panel hidden" id="tasksView">
+      <div class="panel-heading"><h2>Tasks</h2><button class="text-button" id="tasksBackHome">← Back to Home</button></div>
+      <p>Recent tasks from the ORVIX desktop app, newest first, with each record's progress, recorded result and safe diagnostics. A queued or running task can be cancelled here; full history, search and export live in the desktop console's Task History.</p>
+      <div class="tasks-list" id="tasksList"></div>
+      <p class="tasks-empty" id="tasksEmpty">No tasks yet</p>
+    </section>
+
+    <section class="secondary-view panel hidden" id="memoryView">
+      <div class="panel-heading"><h2>Memory Center</h2><button class="text-button" id="memoryBackHome">← Back to Home</button></div>
+      <p>What ORVIX was explicitly asked to remember, stored locally in the desktop app. Entries are only ever added by an explicit remember — you can search, delete individual entries, or clear everything here.</p>
+      <div class="memory-search-row">
+        <input id="memorySearchInput" type="text" placeholder="Search memory…" autocomplete="off" />
+        <button class="memory-search-button" id="memorySearchButton">Search</button>
+        <button class="memory-search-clear" id="memorySearchClear">Clear search</button>
+      </div>
+      <p class="memory-summary" id="memorySummary"></p>
+      <div class="memory-list" id="memoryList"></div>
+      <p class="memory-empty" id="memoryEmpty">No memories saved yet</p>
+      <div class="memory-clear-row">
+        <button class="memory-clear-button" id="memoryClearButton">Clear all memory</button>
+      </div>
+      <div class="memory-clear-confirm hidden" id="memoryClearConfirm">
+        <p>Clear ALL memory entries? This removes every preference, fact, strategy and note shown here. Task history and settings are NOT deleted.</p>
+        <div class="memory-clear-confirm-actions">
+          <button class="memory-clear-confirm-button" id="memoryClearConfirmButton">Yes, clear all</button>
+          <button class="memory-clear-cancel-button" id="memoryClearCancel">Cancel</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="secondary-view panel hidden" id="modelsView">
+      <div class="panel-heading"><h2>Model Management</h2><button class="text-button" id="modelsBackHome">← Back to Home</button></div>
+      <p>AI providers registered in the desktop app's Brain, with the models and capabilities the registry carries. A provider is shown as configured only when its environment key is present (the local Ollama provider needs no key) — keys themselves are never shown here. Health is “Not checked” until you run a provider's Test button, which runs its real connection check in the desktop app.</p>
+      <div class="models-endpoint" id="modelsEndpoint">
+        <h3>Desktop endpoint</h3>
+        <div class="models-endpoint-rows">
+          <div class="detail-row"><span>Endpoint</span><b id="modelsEndpointUrl">—</b></div>
+          <div class="detail-row"><span>Model</span><b id="modelsEndpointModel">—</b></div>
+          <div class="detail-row"><span>Health</span><b id="modelsEndpointHealth">Not checked</b></div>
+        </div>
+        <p class="models-endpoint-note">Endpoint and key editing lives in Settings — the desktop console's Settings &gt; AI Model tab, which also holds the temperature and response-limit controls.</p>
+        <button class="outline-button" id="modelsSettingsButton">Open Settings →</button>
+      </div>
+      <div class="provider-grid" id="providerGrid"></div>
+      <p class="provider-empty" id="providersEmpty">No providers available</p>
+    </section>
+
+    <section class="secondary-view panel hidden" id="performanceView">
+      <div class="panel-heading"><h2>Live Performance</h2><button class="text-button" id="performanceBackHome">← Back to Home</button></div>
+      <p>Real performance history recorded by the desktop bridge from this session, at its normal push cadence. Charts show only what has actually been recorded — a time window becomes available once enough history exists for it.</p>
+      <div class="perf-window-row">
+        <span class="perf-window-label">Window</span>
+        <button class="perf-window-button" id="perfWindow60" data-window="60">1 min</button>
+        <button class="perf-window-button" id="perfWindow300" data-window="300">5 min</button>
+        <button class="perf-window-button" id="perfWindow900" data-window="900">15 min</button>
+        <span class="perf-history-note" id="perfHistoryNote">No history recorded yet.</span>
+      </div>
+      <div class="perf-charts-grid">
+        <div class="perf-chart-card">
+          <div class="perf-chart-heading"><b>CPU</b><span id="perfCpuCaption">—</span></div>
+          <div class="performance-chart perf-page-chart" id="perfCpuChart" aria-label="CPU performance chart"></div>
+        </div>
+        <div class="perf-chart-card">
+          <div class="perf-chart-heading"><b>RAM</b><span id="perfRamCaption">—</span></div>
+          <div class="performance-chart perf-page-chart" id="perfRamChart" aria-label="RAM performance chart"></div>
+        </div>
+        <div class="perf-chart-card">
+          <div class="perf-chart-heading"><b>Network</b><span id="perfNetworkCaption">—</span></div>
+          <div class="performance-chart perf-page-chart" id="perfNetworkChart" aria-label="Network performance chart — download and upload"></div>
+          <div class="performance-labels"><span class="perf-legend"><i class="perf-dot cpu"></i>Download</span><span class="perf-legend"><i class="perf-dot ram"></i>Upload</span></div>
+        </div>
+        <div class="perf-chart-card">
+          <div class="perf-chart-heading"><b>Disk</b><span id="perfDiskCaption">—</span></div>
+          <div class="performance-chart perf-page-chart" id="perfDiskChart" aria-label="Disk performance chart — read and write"></div>
+          <div class="performance-labels"><span class="perf-legend"><i class="perf-dot cpu"></i>Read</span><span class="perf-legend"><i class="perf-dot ram"></i>Write</span></div>
+        </div>
+      </div>
+      <div class="perf-details">
+        <div class="detail-row"><span>ORVIX App</span><b id="perfOwnValue">N/A</b></div>
+        <div class="detail-row"><span>Temperature</span><b id="perfTemperatureValue">N/A on Windows</b></div>
+        <div class="detail-row"><span>GPU</span><b id="perfGpuValue">N/A on Windows</b></div>
+      </div>
+      <h3 class="perf-processes-heading">Top Processes</h3>
+      <table class="perf-processes-table" id="perfProcessesTable">
+        <thead><tr><th>Name</th><th>CPU %</th><th>Memory %</th></tr></thead>
+        <tbody id="perfProcessesBody"></tbody>
+      </table>
+      <p class="perf-processes-empty" id="perfProcessesEmpty">No process data yet</p>
+    </section>
+
+    <section class="secondary-view panel hidden" id="coreView">
+      <div class="panel-heading"><h2>AI Core</h2><button class="text-button" id="coreBackHome">← Back to Home</button></div>
+      <p>The desktop app's core state machine, live. The highlighted state is the one the app is in right now; the current operation, recent activity and any waiting approval come from the same bridge payload as the home panels.</p>
+      <div class="core-grid">
+        <div class="core-card">
+          <h3>Core State</h3>
+          <div class="core-state-list" id="coreStateList">
+            <div class="core-state-row" data-core-state="idle"><span class="core-state-dot st-idle"></span>IDLE</div>
+            <div class="core-state-row" data-core-state="listening"><span class="core-state-dot st-listening"></span>LISTENING</div>
+            <div class="core-state-row" data-core-state="thinking"><span class="core-state-dot st-thinking"></span>THINKING</div>
+            <div class="core-state-row" data-core-state="processing"><span class="core-state-dot st-processing"></span>PROCESSING</div>
+            <div class="core-state-row" data-core-state="executing"><span class="core-state-dot st-executing"></span>EXECUTING</div>
+            <div class="core-state-row" data-core-state="speaking"><span class="core-state-dot st-speaking"></span>SPEAKING</div>
+            <div class="core-state-row" data-core-state="completed"><span class="core-state-dot st-completed"></span>COMPLETED</div>
+            <div class="core-state-row" data-core-state="error"><span class="core-state-dot st-error"></span>ERROR</div>
+            <div class="core-state-row core-state-offline" data-core-state="offline"><span class="core-state-dot st-offline"></span>OFFLINE</div>
+          </div>
+          <p class="core-note">OFFLINE is not a core state — it is this page's presentation when the desktop bridge is disconnected. The core itself has exactly the eight states above it.</p>
+          <p class="core-note" id="coreModeLine">Core mode: —</p>
+        </div>
+        <div class="core-card">
+          <h3>Current Operation</h3>
+          <b class="core-operation" id="coreCurrentOperation">Idle — no task running</b>
+          <h3>Pending Approvals</h3>
+          <div id="coreApprovals"><p class="core-note">No pending approvals — approval requests appear as dialogs in the desktop app.</p></div>
+          <p class="core-note">Approvals are answered in the desktop app's dialog — this list is read-only. There is no approval queue: one dialog waits at a time.</p>
+        </div>
+        <div class="core-card">
+          <h3>Recent Activity</h3>
+          <div class="activity-list core-activity-list" id="coreActivityList"></div>
+          <p class="activity-empty" id="coreActivityEmpty">No recent activity</p>
+        </div>
+      </div>
+    </section>
 
     <section class="secondary-view panel hidden" id="secondaryView">
       <div class="panel-heading"><h2 id="secondaryTitle">Tools</h2><button class="text-button" id="backHome">← Back to Home</button></div>
       <p id="secondaryDescription">ORVIX tools and configuration.</p>
       <div class="secondary-cards" id="secondaryCards"></div>
+    </section>
+
+    <section class="command-bar panel" id="commandBar" aria-label="Command bar">
+      <div class="command-bar-status"><span class="pulse-dot"></span><span id="commandBarStatus">NOT CONNECTED</span></div>
+      <div class="chat-composer command-bar-composer">
+        <button class="mic-button" id="micButton" title="Start voice input">🎙</button>
+        <input id="commandInput" type="text" placeholder="Ask ORVIX anything or type a command…" autocomplete="off" />
+        <button class="send-button" id="sendButton">➤ <span>Send</span></button>
+      </div>
+      <button class="command-stop-button hidden" id="commandStopButton" title="Stop the running task (Emergency Stop)">■ Stop</button>
     </section>
 
     <footer class="footer"><span><b>ORVIX</b> <i>•</i> Built with <em>♥</em> for a Smarter Tomorrow</span><strong>ENGINEERING PRECISION. DIGITAL INNOVATION.</strong><div class="footer-links"><a href="https://github.com/zobaerio/orvixai" aria-label="GitHub">⌘</a></div></footer>
