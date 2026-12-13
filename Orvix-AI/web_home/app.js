@@ -9,7 +9,16 @@
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
 const toast = (message) => {
-  const el = $("#toast"); el.textContent = message; el.classList.add("show");
+  const el = $("#toast");
+  el.textContent = message;
+  // Phase 14: a life bar showing the toast's remaining time, recreated
+  // per toast so its shrink animation restarts with the 2.8s timer.
+  const bar = document.createElement("span");
+  bar.className = "toast-bar";
+  el.appendChild(bar);
+  el.classList.remove("show");
+  void el.offsetWidth;
+  el.classList.add("show");
   clearTimeout(window.__toastTimer); window.__toastTimer = setTimeout(() => el.classList.remove("show"), 2800);
 };
 
@@ -356,6 +365,14 @@ const perfRamData = [];
 let perfCpu = null; let perfRam = null;
 function fmtPercent(value) { return value == null ? "—" : Math.round(value) + "%"; }
 function perfBarHeight(value) { return (value == null ? 0 : Math.max(0, Math.min(100, value))) + "%"; }
+// Phase 14: chart bars animate with transform scaleY (compositor-only)
+// instead of height, so live updates glide without layout work. The
+// fraction is the same clamped real value perfBarHeight produced.
+function perfBarScale(value) {
+  const frac = value == null || typeof value !== "number" || !isFinite(value)
+    ? 0 : Math.max(0, Math.min(100, value)) / 100;
+  return "scaleY(" + frac + ")";
+}
 function renderPerf() {
   const chart = $("#performanceChart");
   if (!chart) return;
@@ -374,8 +391,8 @@ function renderPerf() {
   [...chart.children].forEach((col, i) => {
     const cpuBar = col.querySelector(".cpu-bar");
     const ramBar = col.querySelector(".ram-bar");
-    if (cpuBar) cpuBar.style.height = perfBarHeight(i < perfData.length ? perfData[i] : null);
-    if (ramBar) ramBar.style.height = perfBarHeight(i < perfRamData.length ? perfRamData[i] : null);
+    if (cpuBar) cpuBar.style.transform = perfBarScale(i < perfData.length ? perfData[i] : null);
+    if (ramBar) ramBar.style.transform = perfBarScale(i < perfRamData.length ? perfRamData[i] : null);
   });
   const caption = $("#perfCaption");
   if (caption) caption.textContent = `CPU ${fmtPercent(perfCpu)} · RAM ${fmtPercent(perfRam)}`;
@@ -451,10 +468,10 @@ function renderPerfChart(el, front, back, isRate) {
   const backValues = Array.isArray(back) ? back : [];
   const count = Math.max(frontValues.length, backValues.length);
   const scale = isRate ? perfBarScale(frontValues, backValues) : 100;
-  const heightFor = (value) => {
-    if (value == null || typeof value !== "number" || !isFinite(value)) return "0%";
-    if (!scale || scale <= 0) return "0%";
-    return Math.max(0, Math.min(100, (value / scale) * 100)) + "%";
+  const scaleFor = (value) => {
+    if (value == null || typeof value !== "number" || !isFinite(value)) return "scaleY(0)";
+    if (!scale || scale <= 0) return "scaleY(0)";
+    return "scaleY(" + Math.max(0, Math.min(100, (value / scale) * 100)) / 100 + ")";
   };
   // At most PERF_MAX_BARS columns, sampled evenly and always
   // including the latest sample — the same equalizer-column
@@ -466,15 +483,23 @@ function renderPerfChart(el, front, back, isRate) {
     const step = (count - 1) / (PERF_MAX_BARS - 1);
     for (let i = 0; i < PERF_MAX_BARS; i++) indices.push(Math.round(i * step));
   }
-  el.replaceChildren();
-  indices.forEach((index) => {
+  // Phase 14: reuse the column nodes (like the home strip) so each
+  // bar's transform transitions smoothly between pushes instead of
+  // snapping on freshly created nodes. Same samples, same scale.
+  while (el.children.length < indices.length) {
     const col = document.createElement("span");
     const backBar = document.createElement("i"); backBar.className = "ram-bar";
-    backBar.style.height = heightFor(backValues[index]);
     const frontBar = document.createElement("i"); frontBar.className = "cpu-bar";
-    frontBar.style.height = heightFor(frontValues[index]);
     col.append(backBar, frontBar);
     el.appendChild(col);
+  }
+  while (el.children.length > indices.length) el.removeChild(el.lastChild);
+  indices.forEach((index, position) => {
+    const col = el.children[position];
+    const backBar = col.querySelector(".ram-bar");
+    const frontBar = col.querySelector(".cpu-bar");
+    if (backBar) backBar.style.transform = scaleFor(backValues[index]);
+    if (frontBar) frontBar.style.transform = scaleFor(frontValues[index]);
   });
 }
 function renderPerformance(state) {
@@ -646,6 +671,18 @@ function renderDrives(drives) {
     const percent = document.createElement("b");
     percent.textContent = drive.percent == null ? "N/A" : Math.round(drive.percent) + "%";
     row.append(mount, percent);
+    // Phase 14: usage bar under the row — the same real percent drawn
+    // as a fill so a nearly-full drive reads at a glance. A null
+    // percent (unreadable drive) draws an empty track, never a guess.
+    const bar = document.createElement("span");
+    bar.className = "drive-bar";
+    const fill = document.createElement("i");
+    const frac = drive.percent == null || typeof drive.percent !== "number"
+      || !isFinite(drive.percent) ? 0
+      : Math.max(0, Math.min(100, drive.percent)) / 100;
+    fill.style.transform = "scaleX(" + frac + ")";
+    bar.appendChild(fill);
+    row.appendChild(bar);
     list.appendChild(row);
   });
 }
@@ -1098,8 +1135,16 @@ function updateNotificationBadge(unreadCount) {
   if (!badge) return;
   const count = typeof unreadCount === "number" && isFinite(unreadCount)
     ? Math.max(0, Math.floor(unreadCount)) : 0;
+  const previous = parseInt(badge.textContent, 10);
   badge.textContent = count > 99 ? "99+" : String(count);
   badge.classList.toggle("hidden", count === 0);
+  // Phase 14: a small pop when the unread count grows, so a new
+  // notification is noticed without opening the panel.
+  if (count > 0 && !isNaN(previous) && count > previous) {
+    badge.classList.remove("pop");
+    void badge.offsetWidth;
+    badge.classList.add("pop");
+  }
 }
 function renderNotifications(state) {
   const list = $("#notificationsList");
@@ -1788,6 +1833,17 @@ $("#notificationsButton").addEventListener("click", () => {
   renderNotifications(lastState);
   const panel = $("#notificationsPanel");
   panel.classList.toggle("hidden");
+  if (!panel.classList.contains("hidden")) {
+    // Phase 14: stagger the items in on open (see .stagger-in rules).
+    panel.classList.remove("stagger-in", "view-settled");
+    void panel.offsetWidth;
+    panel.classList.add("stagger-in");
+    clearTimeout(panel.__staggerTimer);
+    panel.__staggerTimer = setTimeout(() => {
+      panel.classList.remove("stagger-in");
+      panel.classList.add("view-settled");
+    }, 900);
+  }
   if (!panel.classList.contains("hidden") && connected) {
     callBridge("markNotificationsRead", []);
   }
@@ -1958,6 +2014,39 @@ const tabContent = {
     ["Privacy","Everything is stored locally on this PC — settings, task history and memory live in the app's local data folder. The desktop endpoint's API key is kept in Windows Credential Manager via keyring — never in settings.json, this page or the logs; Brain provider keys come from environment variables only. Audit logs redact secrets, and safe-diagnostics exports carry counts and timings only — no commands, results or provider payloads."]
   ]}
 };
+// Phase 14 view choreography: the slide direction follows the nav
+// order (moving right through the nav slides one way, back the
+// other), and the shown view gets .stagger-in for ~1s so its list
+// rows cascade in once — live re-renders after that never replay
+// entrance motion. Pure presentation; tab logic is unchanged.
+const NAV_ORDER = ["home", "tools", "tasks", "core", "voice", "memory",
+  "models", "performance", "settings", "about"];
+let lastTabIndex = 0;
+function choreographView(tab) {
+  const index = NAV_ORDER.indexOf(tab);
+  if (index !== -1) {
+    document.body.dataset.navDir = index < lastTabIndex ? "back" : "forward";
+    lastTabIndex = index;
+  }
+  const view = tab === "home" ? $("#homeView")
+    : tab === "core" ? $("#coreView")
+    : tab === "tasks" ? $("#tasksView")
+    : tab === "memory" ? $("#memoryView")
+    : tab === "models" ? $("#modelsView")
+    : tab === "performance" ? $("#performanceView")
+    : $("#secondaryView");
+  if (!view) return;
+  view.classList.remove("stagger-in", "view-settled");
+  void view.offsetWidth;
+  view.classList.add("stagger-in");
+  clearTimeout(view.__staggerTimer);
+  view.__staggerTimer = setTimeout(() => {
+    view.classList.remove("stagger-in");
+    // Fail-safe: entrances fill from opacity 0; if the compositor
+    // ever stalls, settled state guarantees visible content.
+    view.classList.add("view-settled");
+  }, 1250);
+}
 function showTab(tab) {
   // AI Core view (Phase 8): toggled here for every tab so each
   // branch below only has to handle its own view, exactly like the
@@ -1972,6 +2061,7 @@ function showTab(tab) {
     const pv = $("#performanceView"); if (pv) pv.classList.add("hidden");
     renderCore(lastState);
     $$(".nav-item").forEach(item => item.classList.toggle("active", item.dataset.tab === tab));
+    choreographView(tab);
     return;
   }
   const tasksView = $("#tasksView");
@@ -2052,6 +2142,7 @@ function showTab(tab) {
     }
   }
   $$(".nav-item").forEach(item => item.classList.toggle("active", item.dataset.tab === tab));
+  choreographView(tab);
 }
 // Voice nav entry (Phase 11): Voice is a panel on the home view, not a
 // separate page — the nav item brings the user to it: the home view is
@@ -2139,11 +2230,14 @@ tryConnect();
 
 // ---------------------------------------------------------------------------
 // Ambient FX (Phase 11, denser reactor field in Phase 12, two-layer
-// depth + plasma arcs in Phase 13): two lightweight canvas particle
-// layers — a slow drift behind the whole page and a denser field of
-// motes inside the hero reactor, rising slowly and twinkling, with
-// short plasma arcs crackling between the reactor's inner rings.
-// Pure decoration: no data is read or invented.
+// depth + plasma arcs in Phase 13, cinematic pass in Phase 14): two
+// lightweight canvas layers — a two-depth drift with a rare shooting
+// star behind the whole page, and inside the hero reactor a field of
+// rising motes, plasma arcs, three comet orbits with fading trails, a
+// breathing core glow and an expanding burst ring whenever the core
+// state changes. Motion is delta-time based so it runs at the same
+// speed on 60Hz and high-refresh displays. Pure decoration: no data
+// is read or invented.
 // One shared requestAnimationFrame loop drives both; it pauses while
 // the document is hidden and stops entirely while the Settings >
 // Appearance animations toggle is off (body.no-animations) or the OS
@@ -2155,7 +2249,8 @@ const FX_STATE_COLORS = {
   thinking: "#a78bfa", processing: "#ffb020", executing: "#38bdf8",
   speaking: "#2dd4bf", completed: "#00e88f", error: "#ff4d5e"
 };
-const fx = { running: false, raf: 0, bg: [], core: [], w: 0, h: 0, cw: 0, ch: 0 };
+const fx = { running: false, raf: 0, bg: [], core: [], w: 0, h: 0, cw: 0, ch: 0,
+  last: 0, t: 0, comets: [], bursts: [], lastState: "", star: null, nextStar: 420 };
 function fxSeed() {
   const bgCanvas = $("#bgCanvas");
   const coreCanvas = $("#reactorParticles");
@@ -2163,10 +2258,15 @@ function fxSeed() {
     fx.w = bgCanvas.width = window.innerWidth;
     fx.h = bgCanvas.height = window.innerHeight;
     if (!fx.bg.length) {
-      for (let i = 0; i < 55; i++) {
+      // Two depth layers (Phase 14): far motes are smaller, slower and
+      // dimmer; near motes drift faster with a gentle sideways sway.
+      for (let i = 0; i < 72; i++) {
+        const far = i >= 46;
         fx.bg.push({ x: Math.random() * fx.w, y: Math.random() * fx.h,
-          r: Math.random() * 1.8 + 0.4, s: Math.random() * 0.16 + 0.04,
-          drift: Math.random() * 0.1 - 0.05 });
+          r: far ? Math.random() * 0.9 + 0.3 : Math.random() * 1.8 + 0.5,
+          s: far ? Math.random() * 0.07 + 0.02 : Math.random() * 0.16 + 0.05,
+          drift: Math.random() * 0.1 - 0.05,
+          sway: Math.random() * Math.PI * 2, far });
       }
     }
   }
@@ -2192,46 +2292,153 @@ function fxSeed() {
     }
   }
 }
-function fxDraw() {
+function fxDraw(dt) {
+  fx.t += dt;
   const bgCanvas = $("#bgCanvas");
   if (bgCanvas && fx.w) {
     const ctx = bgCanvas.getContext("2d");
     ctx.clearRect(0, 0, fx.w, fx.h);
     ctx.fillStyle = "rgba(0, 223, 255, 0.5)";
     fx.bg.forEach((p) => {
-      p.y -= p.s; p.x += p.drift;
+      p.y -= p.s * dt; p.x += p.drift * dt; p.sway += 0.008 * dt;
       if (p.y < -4) { p.y = fx.h + 4; p.x = Math.random() * fx.w; }
       if (p.x < -4) p.x = fx.w + 4; else if (p.x > fx.w + 4) p.x = -4;
-      ctx.globalAlpha = 0.14 + (p.r / 2.2) * 0.3;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      const swayX = p.far ? 0 : Math.sin(p.sway) * 6;
+      ctx.globalAlpha = (0.14 + (p.r / 2.2) * 0.3) * (p.far ? 0.5 : 1);
+      ctx.beginPath(); ctx.arc(p.x + swayX, p.y, p.r, 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalAlpha = 1;
+    fxShootingStar(ctx, dt);
   }
   const coreCanvas = $("#reactorParticles");
   const wrap = $("#coreWrap");
-  if (coreCanvas && wrap && fx.cw) {
+  // Skip the reactor field entirely while the home view is hidden —
+  // the background drift is the only layer other views need.
+  if (coreCanvas && wrap && fx.cw && wrap.offsetParent !== null) {
     const ctx = coreCanvas.getContext("2d");
     const cx = fx.cw / 2; const cy = fx.ch / 2;
     const maxOrbit = Math.min(cx, cy) * 0.96;
+    const state = wrap.dataset.state || "idle";
+    const color = FX_STATE_COLORS[state] || FX_STATE_COLORS.idle;
+    // Phase 14: a state change fires one expanding burst ring from
+    // the core, so listening/thinking/speaking transitions are felt,
+    // not just recoloured.
+    if (fx.lastState && state !== fx.lastState) {
+      fx.bursts.push({ r: 0.16, alpha: 0.85, color });
+    }
+    fx.lastState = state;
     ctx.clearRect(0, 0, fx.cw, fx.ch);
-    ctx.fillStyle = FX_STATE_COLORS[wrap.dataset.state] || FX_STATE_COLORS.idle;
+    // Breathing core glow under everything else in the disc.
+    const active = state === "thinking" || state === "processing"
+      || state === "executing" || state === "speaking" || state === "listening";
+    const breathe = 0.5 + 0.5 * Math.sin(fx.t * (active ? 0.09 : 0.045));
+    const glowR = maxOrbit * (0.34 + breathe * 0.10);
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, glowR);
+    glow.addColorStop(0, color);
+    glow.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 0.16 + breathe * (active ? 0.20 : 0.10);
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(cx, cy, glowR, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = color;
     fx.core.forEach((p) => {
       // Slow upward drift through the reactor disc; a mote that
       // leaves the top respawns along the bottom chord. Brightness
       // twinkles on its own phase, and a gentle sideways sway is
       // applied at draw time so it never accumulates. Far-layer
       // motes draw at reduced alpha (Phase 13 depth).
-      p.y -= p.vy * 0.016;
+      p.y -= p.vy * 0.016 * dt;
       if (p.y < -0.95) { p.y = 0.9; p.x = (Math.random() * 2 - 1) * 0.8; }
-      p.tw += p.ts * 0.016;
+      p.tw += p.ts * 0.016 * dt;
       const x = cx + (p.x + Math.sin(p.tw * 0.7 + p.sway) * 0.012) * maxOrbit;
       const y = cy + p.y * maxOrbit;
       ctx.globalAlpha = (0.2 + 0.5 * (0.5 + 0.5 * Math.sin(p.tw))) * (p.far ? 0.45 : 1);
       ctx.beginPath(); ctx.arc(x, y, p.r, 0, Math.PI * 2); ctx.fill();
     });
     ctx.globalAlpha = 1;
-    fxPlasma(ctx, cx, cy, maxOrbit, wrap.dataset.state);
+    fxComets(ctx, cx, cy, maxOrbit, state, dt);
+    fxPlasma(ctx, cx, cy, maxOrbit, state);
+    // Burst rings expand and fade; removed once fully spent.
+    fx.bursts = fx.bursts.filter((burst) => burst.alpha > 0.02);
+    fx.bursts.forEach((burst) => {
+      burst.r += 0.016 * dt;
+      burst.alpha *= Math.pow(0.94, dt);
+      ctx.globalAlpha = burst.alpha;
+      ctx.strokeStyle = burst.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = burst.color;
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(cx, cy, burst.r * maxOrbit, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 1;
   }
+}
+// Comet orbits (Phase 14): three bright heads circling the core on
+// slightly tilted elliptical orbits, each dragging a fading trail.
+// Busier states orbit faster. Drawn only from the FX loop, so the
+// animations toggle and reduced-motion stop them with the rest.
+function fxComets(ctx, cx, cy, maxOrbit, state, dt) {
+  if (!fx.comets.length) {
+    fx.comets = [
+      { a: 0.4, r: 0.86, tilt: 0.32, speed: 0.011, size: 2.6 },
+      { a: 2.6, r: 0.70, tilt: -0.22, speed: -0.015, size: 2.0 },
+      { a: 4.4, r: 0.96, tilt: 0.14, speed: 0.008, size: 1.7 }
+    ];
+  }
+  const boost = state === "thinking" || state === "processing"
+    || state === "executing" ? 2.1
+    : state === "listening" || state === "speaking" ? 1.5 : 1;
+  const color = FX_STATE_COLORS[state] || FX_STATE_COLORS.idle;
+  fx.comets.forEach((comet) => {
+    comet.a += comet.speed * boost * dt;
+    const trail = 26;
+    for (let i = trail; i >= 0; i--) {
+      const a = comet.a - comet.speed * boost * i * 2.4;
+      const x = cx + Math.cos(a) * comet.r * maxOrbit;
+      const y = cy + Math.sin(a) * comet.r * maxOrbit * (1 - Math.abs(comet.tilt) * 0.45)
+        + Math.sin(a * 2) * comet.tilt * maxOrbit * 0.12;
+      const fade = 1 - i / trail;
+      ctx.globalAlpha = fade * fade * 0.85;
+      ctx.fillStyle = i === 0 ? "#ffffff" : color;
+      ctx.beginPath();
+      ctx.arc(x, y, Math.max(0.4, comet.size * fade), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+  ctx.globalAlpha = 1;
+}
+// Shooting star (Phase 14): one rare, faint streak across the page
+// backdrop every ~7-12 seconds. Decoration only.
+function fxShootingStar(ctx, dt) {
+  if (!fx.star) {
+    fx.nextStar -= dt;
+    if (fx.nextStar > 0) return;
+    fx.star = {
+      x: fx.w * (0.25 + Math.random() * 0.65), y: fx.h * Math.random() * 0.35,
+      vx: -(5 + Math.random() * 4), vy: 2.6 + Math.random() * 1.6, life: 1
+    };
+    fx.nextStar = 420 + Math.random() * 320;
+  }
+  const star = fx.star;
+  star.x += star.vx * dt;
+  star.y += star.vy * dt;
+  star.life -= 0.016 * dt;
+  if (star.life <= 0 || star.x < -80 || star.y > fx.h + 80) { fx.star = null; return; }
+  const tailX = star.x - star.vx * 16;
+  const tailY = star.y - star.vy * 16;
+  const grad = ctx.createLinearGradient(star.x, star.y, tailX, tailY);
+  grad.addColorStop(0, "rgba(234,252,255," + (0.8 * star.life) + ")");
+  grad.addColorStop(1, "rgba(0,223,255,0)");
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(star.x, star.y);
+  ctx.lineTo(tailX, tailY);
+  ctx.stroke();
 }
 // Plasma arcs (Phase 13): short jagged energy arcs flickering
 // between the inner rings of the hero core, stroked with a
@@ -2269,14 +2476,27 @@ function fxPlasma(ctx, cx, cy, maxOrbit, state) {
       const y = cy + Math.sin(a) * (r + jitter);
       if (s === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
     }
+    // Phase 14: a wide, faint under-stroke first so each arc carries
+    // a soft halo, then the bright core line on top (same path).
+    const arcAlpha = ctx.globalAlpha;
+    ctx.globalAlpha = arcAlpha * 0.32;
+    ctx.lineWidth = 4.2;
+    ctx.stroke();
+    ctx.globalAlpha = arcAlpha;
+    ctx.lineWidth = 1.2;
     ctx.stroke();
   }
   ctx.shadowBlur = 0;
   ctx.globalAlpha = 1;
 }
-function fxStep() {
+function fxStep(now) {
   if (!fx.running) return;
-  fxDraw();
+  // Delta time in 60fps units, clamped so a background tab or a
+  // long frame never makes the field jump (Phase 14 smoothness).
+  const dt = fx.last
+    ? Math.max(0.25, Math.min(2.5, (now - fx.last) / 16.667)) : 1;
+  fx.last = now;
+  fxDraw(dt);
   fx.raf = requestAnimationFrame(fxStep);
 }
 // Motion is blocked by the Phase 7 Settings > Appearance toggle
@@ -2295,6 +2515,7 @@ function fxStart() {
 }
 function fxStop() {
   fx.running = false;
+  fx.last = 0;
   cancelAnimationFrame(fx.raf);
   ["#bgCanvas", "#reactorParticles"].forEach((selector) => {
     const canvas = $(selector);
@@ -2308,3 +2529,35 @@ setInterval(() => {
   else fxStart();
 }, 1600);
 fxStart();
+
+// Hero pointer parallax (Phase 14): the reactor leans a few pixels
+// toward the pointer with an eased lag, giving the hero real depth.
+// Fine pointers only, and it respects the same motion kill-switches
+// as the FX loop. Presentation only — no state is touched.
+(() => {
+  const hero = $(".hero");
+  const wrap = $("#coreWrap");
+  if (!hero || !wrap) return;
+  if (!window.matchMedia("(pointer: fine)").matches) return;
+  let raf = 0;
+  hero.addEventListener("pointermove", (event) => {
+    if (fxMotionBlocked()) return;
+    const rect = hero.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const px = ((event.clientX - rect.left) / rect.width - 0.5) * 2;
+    const py = ((event.clientY - rect.top) / rect.height - 0.5) * 2;
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(() => {
+      wrap.style.setProperty("--px", px.toFixed(3));
+      wrap.style.setProperty("--py", py.toFixed(3));
+    });
+  });
+  hero.addEventListener("pointerleave", () => {
+    wrap.style.setProperty("--px", "0");
+    wrap.style.setProperty("--py", "0");
+  });
+})();
+
+// Phase 14: choreograph the first paint too, so the home panels
+// cascade in on load and the settled fail-safe arms from the start.
+choreographView("home");

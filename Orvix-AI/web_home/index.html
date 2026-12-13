@@ -4,6 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#030916" />
+  <meta name="color-scheme" content="dark" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <title>ORVIX — AI Agent Assistant</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -84,6 +87,7 @@
       <section class="center-column">
         <section class="hero panel">
           <div class="hero-grid"></div>
+          <div class="hero-floor" aria-hidden="true"></div>
           <div class="hero-kicker"><span></span> YOUR SMART AI COMPANION <span></span></div>
           <div class="reactor-wrap" id="coreWrap" data-state="idle">
             <div class="reactor halo"></div><div class="reactor ripple"></div><div class="reactor ripple r2"></div>
@@ -91,6 +95,8 @@
             <div class="reactor ringfast"><i class="sat s1"></i><i class="sat s2"></i></div>
             <div class="reactor orbit"><i></i></div>
             <div class="reactor orbit2"><i></i></div>
+            <div class="reactor comet-ring" aria-hidden="true"></div>
+            <div class="reactor comet-ring counter" aria-hidden="true"></div>
             <canvas class="reactor-particles" id="reactorParticles" width="320" height="320" aria-hidden="true"></canvas>
             <div class="core-logo">▲</div>
           </div>
